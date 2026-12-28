@@ -4,6 +4,27 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [94c326b] - 2026-12-28 12:09:43 IST
+
+- **Progression**: `f53b3b6` --> `af8fd30` --> `94c326b`
+- **Old Commit Hash**: `f53b3b6`
+- **New Commit Hash**: `94c326b`
+- **Timestamp (IST)**: `2026-12-28 12:09:43 IST`
+- **Commit Message**: `feat: restore login defaults, harden DB health checks, and update README`
+
+### Progression Summary
+Restored normal login startup by defaulting AppConstants.devSkipLogin to false, added Server URL override reset controls, and routed authenticated admins directly to AdminDashboardScreen (fixing an initState build-phase notification bug).
+Hardened the Express backend with MongoDB retry logic, detailed /api/health readiness reporting, and a requireDatabase 503 guard preventing auth routes from hanging when disconnected.
+Updated README.md with full ReadyAll project details and flowchart, and added *.apk/*.aab ignores to .gitignore so large binaries and secrets stay out of Git.
+Verified 7/7 backend unit tests, 12/12 Flutter tests, live MongoDB Atlas user registration/login/JWT/RBAC tests, and fresh debug APK build; screenshot not captured.
+
+### Keylogger Report
+The newest file in setup/keylogger/Windows/logs/ is 2026-12-25__16-34-40.log (388 bytes, modified 2026-12-25 16:51:05).
+No Dec 28 keylogger session log exists in setup/keylogger/Windows/logs/, so no keystrokes matched this commit.
+No private keystrokes, passwords, JWTs, or secrets were copied into this changelog entry.
+
+---
+
 ## [f53b3b6] - 2026-12-27 15:01:55 IST
 
 - **Progression**: `daa5f36` --> `688ad87` --> `f53b3b6`
