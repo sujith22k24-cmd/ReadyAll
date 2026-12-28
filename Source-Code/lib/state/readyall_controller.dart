@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/config/api_config.dart';
 import '../core/utils/readiness_calculator.dart';
+import '../core/utils/share_formatter.dart';
 import '../models/admin_models.dart';
 import '../models/emergency_profile.dart';
 import '../models/evacuation_plan.dart';
@@ -47,6 +48,10 @@ class ReadyAllController extends ChangeNotifier {
   bool _isOffline = false;
   String? _errorMessage;
 
+  /// TEMPORARY dev-only flag allowing local UI exploration without logging in.
+  /// Never grants authentication tokens or admin privileges.
+  bool devBypassEnabled = false;
+
   StorageService get storage => _storage;
   ReadyAllApiService get api => _api;
   ReadyAllState get state => _state;
@@ -59,12 +64,15 @@ class ReadyAllController extends ChangeNotifier {
   List<AdminSosSummary> get adminSos => _adminSos;
 
   bool get isAuthenticated => _currentUser != null && _currentUser!.isActive;
+  bool get isDevBypassActive => devBypassEnabled && !isAuthenticated;
   bool get isAdmin => _currentUser?.isAdmin ?? false;
   bool get isInitializing => _isInitializing;
   bool get isBusy => _isBusy;
   bool get isOffline => _isOffline;
   String? get errorMessage => _errorMessage;
   String get apiBaseUrl => _api.client.baseUrl;
+  bool get hasApiBaseUrlOverride =>
+      _state.settings.apiBaseUrlOverride.trim().isNotEmpty;
   ReadinessSummary get readiness => ReadinessCalculator.calculate(_state);
 
   Future<void> initialize() async {
@@ -121,6 +129,15 @@ class ReadyAllController extends ChangeNotifier {
     _api.client.updateBaseUrl(normalized);
     _state = _state.copyWith(
       settings: _state.settings.copyWith(apiBaseUrlOverride: normalized),
+    );
+    await _saveLocalCache();
+    notifyListeners();
+  }
+
+  Future<void> clearApiBaseUrlOverride() async {
+    _api.client.updateBaseUrl(ApiConfig.defaultBaseUrl);
+    _state = _state.copyWith(
+      settings: _state.settings.copyWith(apiBaseUrlOverride: ''),
     );
     await _saveLocalCache();
     notifyListeners();
@@ -196,6 +213,17 @@ class ReadyAllController extends ChangeNotifier {
     CommunicationNeeds? communication,
   }) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          _state = _state.copyWith(
+            profile: profile ?? _state.profile,
+            mobilityNeeds: mobility ?? _state.mobilityNeeds,
+            medicalNeeds: medical ?? _state.medicalNeeds,
+            communicationNeeds: communication ?? _state.communicationNeeds,
+            lastUpdated: DateTime.now(),
+          );
+          await _saveLocalCache();
+          return;
+        }
         final Map<String, dynamic> card = await _api.saveEmergencyCard(
           profile: profile,
           mobility: mobility,
@@ -211,6 +239,31 @@ class ReadyAllController extends ChangeNotifier {
     bool markReviewed = false,
   }) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan localPlan = EvacuationPlan(
+            id: plan.id.isNotEmpty ? plan.id : _nextLocalId('plan'),
+            locationType: plan.locationType,
+            locationName: plan.locationName.isNotEmpty
+                ? plan.locationName
+                : (plan.locationType == EvacuationLocationType.workplace
+                    ? 'Workplace'
+                    : 'Home'),
+            address: plan.address,
+            primaryExit: plan.primaryExit,
+            secondaryExit: plan.secondaryExit,
+            assemblyPoint: plan.assemblyPoint,
+            accessibilityBarriers: plan.accessibilityBarriers,
+            utilityShutoffNotes: plan.utilityShutoffNotes,
+            assistanceRoles: plan.assistanceRoles,
+            lastReviewedAt:
+                markReviewed ? DateTime.now() : plan.lastReviewedAt,
+            steps: plan.steps,
+            goBagItems: plan.goBagItems,
+          );
+          _replacePlan(localPlan);
+          await _saveLocalCache();
+          return;
+        }
         final EvacuationPlan saved = await _api.saveEvacuationPlan(
           plan,
           markReviewed: markReviewed,
@@ -221,7 +274,9 @@ class ReadyAllController extends ChangeNotifier {
 
   Future<bool> deleteEvacuationPlan(EvacuationLocationType type) =>
       _runAction(() async {
-        await _api.deleteEvacuationPlan(type);
+        if (!isDevBypassActive) {
+          await _api.deleteEvacuationPlan(type);
+        }
         final List<EvacuationPlan> next = _state.evacuationPlans
             .where((EvacuationPlan p) => p.locationType != type)
             .toList();
@@ -231,6 +286,21 @@ class ReadyAllController extends ChangeNotifier {
 
   Future<bool> addStep(EvacuationLocationType type, String title, String details) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<EvacuationStep> steps = List<EvacuationStep>.from(current.steps)
+            ..add(
+              EvacuationStep(
+                id: _nextLocalId('step'),
+                order: current.steps.length,
+                title: title,
+                details: details,
+              ),
+            );
+          _replacePlan(_copyPlanWith(current, steps: steps));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(
           await _api.addEvacuationStep(type: type, title: title, details: details),
         );
@@ -239,6 +309,25 @@ class ReadyAllController extends ChangeNotifier {
 
   Future<bool> toggleStep(EvacuationLocationType type, EvacuationStep step) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<EvacuationStep> steps = current.steps
+              .map(
+                (EvacuationStep s) => s.id == step.id
+                    ? EvacuationStep(
+                        id: s.id,
+                        order: s.order,
+                        title: s.title,
+                        details: s.details,
+                        isCompleted: !s.isCompleted,
+                      )
+                    : s,
+              )
+              .toList();
+          _replacePlan(_copyPlanWith(current, steps: steps));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(
           await _api.updateEvacuationStep(
             type: type,
@@ -251,6 +340,25 @@ class ReadyAllController extends ChangeNotifier {
 
   Future<bool> deleteStep(EvacuationLocationType type, String stepId) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<EvacuationStep> remaining = current.steps
+              .where((EvacuationStep s) => s.id != stepId)
+              .toList();
+          final List<EvacuationStep> reindexed = <EvacuationStep>[
+            for (int i = 0; i < remaining.length; i++)
+              EvacuationStep(
+                id: remaining[i].id,
+                order: i,
+                title: remaining[i].title,
+                details: remaining[i].details,
+                isCompleted: remaining[i].isCompleted,
+              ),
+          ];
+          _replacePlan(_copyPlanWith(current, steps: reindexed));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(await _api.deleteEvacuationStep(type: type, stepId: stepId));
         await _saveLocalCache();
       });
@@ -261,6 +369,20 @@ class ReadyAllController extends ChangeNotifier {
     String category,
   ) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<ChecklistItem> items = List<ChecklistItem>.from(current.goBagItems)
+            ..add(
+              ChecklistItem(
+                id: _nextLocalId('bag'),
+                label: label,
+                category: category,
+              ),
+            );
+          _replacePlan(_copyPlanWith(current, goBagItems: items));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(
           await _api.addGoBagItem(type: type, label: label, category: category),
         );
@@ -272,6 +394,24 @@ class ReadyAllController extends ChangeNotifier {
     ChecklistItem item,
   ) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<ChecklistItem> items = current.goBagItems
+              .map(
+                (ChecklistItem i) => i.id == item.id
+                    ? ChecklistItem(
+                        id: i.id,
+                        label: i.label,
+                        category: i.category,
+                        isPacked: !i.isPacked,
+                      )
+                    : i,
+              )
+              .toList();
+          _replacePlan(_copyPlanWith(current, goBagItems: items));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(
           await _api.updateGoBagItem(
             type: type,
@@ -284,15 +424,43 @@ class ReadyAllController extends ChangeNotifier {
 
   Future<bool> deleteGoBagItem(EvacuationLocationType type, String itemId) =>
       _runAction(() async {
+        if (isDevBypassActive) {
+          final EvacuationPlan current = _getOrCreateLocalPlan(type);
+          final List<ChecklistItem> items = current.goBagItems
+              .where((ChecklistItem i) => i.id != itemId)
+              .toList();
+          _replacePlan(_copyPlanWith(current, goBagItems: items));
+          await _saveLocalCache();
+          return;
+        }
         _replacePlan(await _api.deleteGoBagItem(type: type, itemId: itemId));
         await _saveLocalCache();
       });
 
   Future<bool> saveContact(TrustedContact contact, {required bool isNew}) =>
       _runAction(() async {
-        final TrustedContact saved = isNew
-            ? await _api.createContact(contact)
-            : await _api.updateContact(contact);
+        final TrustedContact saved;
+        if (isDevBypassActive) {
+          saved = TrustedContact(
+            id: (isNew || contact.id.isEmpty)
+                ? _nextLocalId('contact')
+                : contact.id,
+            name: contact.name,
+            role: contact.role,
+            phone: contact.phone,
+            email: contact.email,
+            notes: contact.notes,
+            priority: contact.priority,
+            shareMobility: contact.shareMobility,
+            shareMedical: contact.shareMedical,
+            shareCommunication: contact.shareCommunication,
+            shareEvacuation: contact.shareEvacuation,
+          );
+        } else {
+          saved = isNew
+              ? await _api.createContact(contact)
+              : await _api.updateContact(contact);
+        }
         final List<TrustedContact> next = List<TrustedContact>.from(_state.contacts);
         final int idx = next.indexWhere((TrustedContact c) => c.id == saved.id);
         if (idx >= 0) {
@@ -306,7 +474,9 @@ class ReadyAllController extends ChangeNotifier {
       });
 
   Future<bool> deleteContact(String contactId) => _runAction(() async {
-        await _api.deleteContact(contactId);
+        if (!isDevBypassActive) {
+          await _api.deleteContact(contactId);
+        }
         _state = _state.copyWith(
           contacts: _state.contacts
               .where((TrustedContact c) => c.id != contactId)
@@ -316,6 +486,30 @@ class ReadyAllController extends ChangeNotifier {
       });
 
   Future<SharePreviewPayload?> fetchSharePreview(String contactId) async {
+    if (isDevBypassActive) {
+      final TrustedContact? contact = _findContact(contactId);
+      if (contact == null) {
+        _errorMessage = 'Contact not found.';
+        notifyListeners();
+        return null;
+      }
+      final List<String> fields = <String>[
+        'basic_identity',
+        if (contact.shareMobility) 'mobility',
+        if (contact.shareMedical) 'medical',
+        if (contact.shareCommunication) 'communication',
+        if (contact.shareEvacuation) 'evacuation',
+      ];
+      _errorMessage = null;
+      notifyListeners();
+      return SharePreviewPayload(
+        includedFields: fields,
+        summaryText: ShareFormatter.buildForContact(
+          state: _state,
+          contact: contact,
+        ),
+      );
+    }
     try {
       return await _api.previewShare(contactId);
     } on ApiException catch (e) {
@@ -326,6 +520,9 @@ class ReadyAllController extends ChangeNotifier {
   }
 
   Future<SharePreviewPayload?> confirmAndRecordShare(String contactId) async {
+    if (isDevBypassActive) {
+      return fetchSharePreview(contactId);
+    }
     try {
       final SharePreviewPayload payload = await _api.confirmShare(contactId);
       _shareHistory = await _api.fetchShareHistory();
@@ -399,7 +596,13 @@ class ReadyAllController extends ChangeNotifier {
         _adminStats = AdminStats.fromJson(dash['stats'] as Map<String, dynamic>?);
       });
 
-  Future<void> refreshData() => _runAction(() => _syncAllUserData());
+  Future<void> refreshData() => _runAction(() async {
+        if (isDevBypassActive) {
+          await _loadLocalCache();
+          return;
+        }
+        await _syncAllUserData();
+      });
 
   void setThemeMode(ThemeMode mode) {
     _state = _state.copyWith(settings: _state.settings.copyWith(themeMode: mode));
@@ -500,6 +703,48 @@ class ReadyAllController extends ChangeNotifier {
     }
     _state = _state.copyWith(evacuationPlans: next);
   }
+
+  String _nextLocalId(String prefix) =>
+      'local-$prefix-${DateTime.now().microsecondsSinceEpoch}';
+
+  TrustedContact? _findContact(String contactId) {
+    for (final TrustedContact c in _state.contacts) {
+      if (c.id == contactId) return c;
+    }
+    return null;
+  }
+
+  EvacuationPlan _getOrCreateLocalPlan(EvacuationLocationType type) {
+    return _state.planFor(type) ??
+        EvacuationPlan(
+          id: _nextLocalId('plan'),
+          locationType: type,
+          locationName: type == EvacuationLocationType.workplace
+              ? 'Workplace'
+              : 'Home',
+        );
+  }
+
+  EvacuationPlan _copyPlanWith(
+    EvacuationPlan plan, {
+    List<EvacuationStep>? steps,
+    List<ChecklistItem>? goBagItems,
+  }) =>
+      EvacuationPlan(
+        id: plan.id,
+        locationType: plan.locationType,
+        locationName: plan.locationName,
+        address: plan.address,
+        primaryExit: plan.primaryExit,
+        secondaryExit: plan.secondaryExit,
+        assemblyPoint: plan.assemblyPoint,
+        accessibilityBarriers: plan.accessibilityBarriers,
+        utilityShutoffNotes: plan.utilityShutoffNotes,
+        assistanceRoles: plan.assistanceRoles,
+        lastReviewedAt: plan.lastReviewedAt,
+        steps: steps ?? plan.steps,
+        goBagItems: goBagItems ?? plan.goBagItems,
+      );
 
   Future<void> _loadLocalCache() async {
     try {

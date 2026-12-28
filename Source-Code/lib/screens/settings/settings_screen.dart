@@ -167,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       keyboardType: TextInputType.url,
                       decoration: const InputDecoration(
                         labelText: 'API Base URL',
-                        helperText: 'Example: http://192.168.1.10:3000',
+                        helperText: 'Example: http://10.149.93.43:3000',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -176,43 +176,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: const Text('Save & Test Connection'),
                       onPressed: _saveApiUrl,
                     ),
+                    if (widget.controller.hasApiBaseUrlOverride) ...<Widget>[
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () async {
+                          await widget.controller.clearApiBaseUrlOverride();
+                          _apiUrlCtrl.text = widget.controller.apiBaseUrl;
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Reset to default URL: ${widget.controller.apiBaseUrl}',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('Reset to Default URL'),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SectionCard(
-                title: 'Change Password',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    TextField(
-                      controller: _currentPwdCtrl,
-                      obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Current Password'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _newPwdCtrl,
-                      obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'New Password'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.password),
-                      label: const Text('Update Password'),
-                      onPressed: _changePassword,
-                    ),
-                  ],
+              if (widget.controller.isDevBypassActive) ...<Widget>[
+                const SizedBox(height: 12),
+                const SectionCard(
+                  title: 'Development Preview Mode',
+                  trailing: Chip(label: Text('LOGIN SKIPPED')),
+                  child: Text(
+                    'Login and registration are temporarily bypassed for development. '
+                    'Your emergency card, evacuation plans, and contacts are stored '
+                    'locally on this device. Password change and sign-out appear once signed in.',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                icon: const Icon(Icons.logout),
-                label: const Text('Log out'),
-                onPressed: _logout,
-              ),
+              ],
+              if (!widget.controller.isDevBypassActive) ...<Widget>[
+                const SizedBox(height: 12),
+                SectionCard(
+                  title: 'Change Password',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      TextField(
+                        controller: _currentPwdCtrl,
+                        obscureText: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Current Password'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _newPwdCtrl,
+                        obscureText: true,
+                        decoration:
+                            const InputDecoration(labelText: 'New Password'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.password),
+                        label: const Text('Update Password'),
+                        onPressed: _changePassword,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Log out'),
+                  onPressed: _logout,
+                ),
+              ],
             ],
           );
         },

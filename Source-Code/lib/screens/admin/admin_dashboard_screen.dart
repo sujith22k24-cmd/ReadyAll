@@ -4,6 +4,7 @@ import '../../models/admin_models.dart';
 import '../../models/user_model.dart';
 import '../../state/readyall_controller.dart';
 import '../../widgets/section_card.dart';
+import '../settings/settings_screen.dart';
 
 /// Role-gated Admin Dashboard (backend also enforces JWT + admin role).
 class AdminDashboardScreen extends StatefulWidget {
@@ -22,7 +23,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     if (widget.controller.isAdmin) {
-      widget.controller.loadAdminData();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.controller.isAdmin) {
+          widget.controller.loadAdminData();
+        }
+      });
     }
   }
 
@@ -55,6 +60,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             icon: const Icon(Icons.refresh),
             onPressed: () =>
                 widget.controller.loadAdminData(search: _searchCtrl.text),
+          ),
+          IconButton(
+            tooltip: 'Profile and Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SettingsScreen(controller: widget.controller),
+                ),
+              );
+            },
           ),
         ],
       ),

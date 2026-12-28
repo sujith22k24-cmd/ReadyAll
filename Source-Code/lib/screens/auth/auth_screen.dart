@@ -47,11 +47,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submitLogin() async {
     if (!(_loginFormKey.currentState?.validate() ?? false)) return;
-    await widget.controller.login(
+    final bool ok = await widget.controller.login(
       email: _loginEmail.text,
       password: _loginPassword.text,
       adminOnly: _isAdminLogin,
     );
+    if (ok && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _submitRegister() async {
@@ -59,13 +62,16 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _showTermsError = !_acceptedTerms);
     if (!valid || !_acceptedTerms) return;
 
-    await widget.controller.register(
+    final bool ok = await widget.controller.register(
       fullName: _regName.text,
       email: _regEmail.text,
       mobileNumber: _regPhone.text,
       password: _regPassword.text,
       acceptedTerms: _acceptedTerms,
     );
+    if (ok && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _openServerUrlDialog() async {
@@ -86,9 +92,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: <Widget>[
                   const Text(
                     'For a physical Android phone on Wi-Fi, use your PC LAN IP '
-                    '(for example, http://192.168.1.10:3000). For Android '
+                    '(for example, http://10.149.93.43:3000). For Android '
                     'emulator use http://10.0.2.2:3000.',
                   ),
+                  if (widget.controller.hasApiBaseUrlOverride) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Custom saved URL override is active.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: urlCtrl,
@@ -102,6 +118,16 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
               ),
               actions: <Widget>[
+                if (widget.controller.hasApiBaseUrlOverride)
+                  TextButton(
+                    onPressed: () async {
+                      await widget.controller.clearApiBaseUrlOverride();
+                      if (dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop();
+                      }
+                    },
+                    child: const Text('Reset Default'),
+                  ),
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
                   child: const Text('Cancel'),

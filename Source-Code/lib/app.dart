@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'core/config/api_config.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/auth/auth_screen.dart';
 import 'screens/contacts/contacts_share_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
@@ -16,10 +17,17 @@ import 'state/readyall_controller.dart';
 
 /// Root Material 3 application shell wired to ReadyAllController & backend API.
 class ReadyAllApp extends StatefulWidget {
-  const ReadyAllApp({super.key, this.controller});
+  const ReadyAllApp({
+    super.key,
+    this.controller,
+    this.skipLoginOverride,
+  });
 
   /// Optional injection for deterministic widget/integration tests.
   final ReadyAllController? controller;
+
+  /// Optional override for testing normal vs. dev-bypass login gating.
+  final bool? skipLoginOverride;
 
   @override
   State<ReadyAllApp> createState() => _ReadyAllAppState();
@@ -28,6 +36,9 @@ class ReadyAllApp extends StatefulWidget {
 class _ReadyAllAppState extends State<ReadyAllApp> {
   late final ReadyAllController _controller;
   late final bool _ownsController;
+
+  bool get _shouldSkipLogin =>
+      widget.skipLoginOverride ?? AppConstants.devSkipLogin;
 
   @override
   void initState() {
@@ -41,6 +52,7 @@ class _ReadyAllAppState extends State<ReadyAllApp> {
             client: ApiClient(baseUrl: ApiConfig.defaultBaseUrl),
           ),
         );
+    _controller.devBypassEnabled = _shouldSkipLogin;
     _controller.initialize();
   }
 
@@ -76,7 +88,10 @@ class _ReadyAllAppState extends State<ReadyAllApp> {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: _RootGate(controller: _controller),
+          home: _RootGate(
+            controller: _controller,
+            skipLogin: _shouldSkipLogin,
+          ),
         );
       },
     );
@@ -84,9 +99,13 @@ class _ReadyAllAppState extends State<ReadyAllApp> {
 }
 
 class _RootGate extends StatelessWidget {
-  const _RootGate({required this.controller});
+  const _RootGate({
+    required this.controller,
+    required this.skipLogin,
+  });
 
   final ReadyAllController controller;
+  final bool skipLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -104,8 +123,11 @@ class _RootGate extends StatelessWidget {
         ),
       );
     }
-    if (!controller.isAuthenticated) {
+    if (!controller.isAuthenticated && !skipLogin) {
       return AuthScreen(controller: controller);
+    }
+    if (controller.isAdmin) {
+      return AdminDashboardScreen(controller: controller);
     }
     return _AppShell(controller: controller);
   }

@@ -7,6 +7,7 @@ import '../../widgets/readiness_ring.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/status_badge.dart';
 import '../admin/admin_dashboard_screen.dart';
+import '../auth/auth_screen.dart';
 import '../info_card/info_card_preview_screen.dart';
 import '../settings/settings_screen.dart';
 import '../sos/sos_screen.dart';
@@ -73,6 +74,41 @@ class DashboardScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                if (controller.isDevBypassActive) ...<Widget>[
+                  Card(
+                    color: scheme.secondaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.developer_mode,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Dev mode: Login skipped. Edits save locally; sign in for backend sync or Admin tools.',
+                              style: TextStyle(color: scheme.onSecondaryContainer),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      AuthScreen(controller: controller),
+                                ),
+                              );
+                            },
+                            child: const Text('Sign In'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (controller.isOffline) ...<Widget>[
                   Card(
                     color: scheme.errorContainer,

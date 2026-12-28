@@ -51,11 +51,14 @@ class _SharePreviewSheetState extends State<SharePreviewSheet> {
     if (recorded != null) {
       await Clipboard.setData(ClipboardData(text: recorded.summaryText));
       if (mounted) {
+        final bool isLocal = widget.controller.isDevBypassActive;
         Navigator.of(context).pop(true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Share recorded & copied to clipboard for ${widget.contact.name}.',
+              isLocal
+                  ? 'Preview copied to clipboard for ${widget.contact.name} (local dev mode — sign in to save share history).'
+                  : 'Share recorded & copied to clipboard for ${widget.contact.name}.',
             ),
           ),
         );
@@ -123,7 +126,11 @@ class _SharePreviewSheetState extends State<SharePreviewSheet> {
                     (_consentChecked && !_submitting) ? _confirmAndCopy : null,
                 icon: const Icon(Icons.copy),
                 label: Text(
-                  _submitting ? 'Recording...' : 'Confirm Consent & Copy Brief',
+                  _submitting
+                      ? 'Preparing...'
+                      : widget.controller.isDevBypassActive
+                          ? 'Confirm Consent & Copy Brief (Local)'
+                          : 'Confirm Consent & Copy Brief',
                 ),
               ),
             ],

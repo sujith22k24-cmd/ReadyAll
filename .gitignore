@@ -23,6 +23,10 @@
 **/.env.*
 !**/.env.example
 
+# Generated Android packages (keep APKs/AABs out of Git)
+*.apk
+*.aab
+
 # Node.js dependencies
 **/node_modules/
 

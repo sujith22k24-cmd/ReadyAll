@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:readyall/app.dart';
+import 'package:readyall/models/emergency_profile.dart';
 import 'package:readyall/screens/admin/admin_dashboard_screen.dart';
+import 'package:readyall/screens/settings/settings_screen.dart';
 import 'package:readyall/screens/sos/sos_screen.dart';
 import 'package:readyall/services/api_client.dart';
 import 'package:readyall/services/readyall_api_service.dart';
@@ -186,7 +188,7 @@ ReadyAllController _buildController({
 }
 
 void main() {
-  testWidgets('Unauthenticated user sees AuthScreen with login/register toggle',
+  testWidgets('Unauthenticated user sees AuthScreen on default startup',
       (WidgetTester tester) async {
     final ReadyAllController controller =
         _buildController(role: 'user', initialToken: null);
@@ -196,12 +198,68 @@ void main() {
     expect(find.text('ReadyAll'), findsOneWidget);
     expect(find.text('Sign In'), findsWidgets);
     expect(find.text('Register'), findsOneWidget);
+    expect(controller.isDevBypassActive, isFalse);
 
     // Empty login submit shows validation messages
     await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
     await tester.pump();
     expect(find.text('Email address is required'), findsOneWidget);
     expect(find.text('Password is required'), findsOneWidget);
+  });
+
+  testWidgets('Optional dev login bypass opens Home Dashboard directly and keeps admin blocked',
+      (WidgetTester tester) async {
+    final ReadyAllController controller =
+        _buildController(role: 'user', initialToken: null);
+    await tester.pumpWidget(
+      ReadyAllApp(controller: controller, skipLoginOverride: true),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome, Friend'), findsOneWidget);
+    expect(find.text('Emergency Readiness'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
+    expect(controller.isAuthenticated, isFalse);
+    expect(controller.isDevBypassActive, isTrue);
+
+    // All tabs are reachable without logging in
+    await tester.tap(find.text('Info Card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Emergency Info Card'), findsOneWidget);
+
+    await tester.tap(find.text('Evac Plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Evacuation Plans'), findsOneWidget);
+
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contacts & Share'), findsOneWidget);
+
+    // Local Emergency Card editing works without logging in
+    final bool saved = await controller.saveEmergencyCard(
+      profile: const EmergencyProfile(fullName: 'Dev Preview User'),
+    );
+    expect(saved, isTrue);
+    expect(controller.state.profile.fullName, 'Dev Preview User');
+
+    // Settings hides Change Password and Log out in dev bypass mode
+    await tester.pumpWidget(
+      MaterialApp(home: SettingsScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Development Preview Mode'), findsOneWidget);
+    expect(find.text('Change Password'), findsNothing);
+    expect(find.text('Log out'), findsNothing);
+
+    // Admin dashboard remains strictly blocked without real admin auth
+    await tester.pumpWidget(
+      MaterialApp(home: AdminDashboardScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Access denied. Administrator role is required.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Authenticated user navigates across all 4 tabs and opens SOS',
@@ -270,12 +328,10 @@ void main() {
       (WidgetTester tester) async {
     final ReadyAllController controller =
         _buildController(role: 'admin', initialToken: 'jwt-admin');
-    await controller.initialize();
-    await tester.pumpWidget(
-      MaterialApp(home: AdminDashboardScreen(controller: controller)),
-    );
+    await tester.pumpWidget(ReadyAllApp(controller: controller));
     await tester.pumpAndSettle();
 
+    expect(find.text('Admin Dashboard'), findsOneWidget);
     expect(find.text('Users: 3'), findsOneWidget);
     expect(find.text('Admin Tester'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, -400));

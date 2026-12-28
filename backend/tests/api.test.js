@@ -97,8 +97,8 @@ test("Readiness calculator computes accurate percentage across all 7 sections", 
   assert.equal(partial.percentage, 71);
 });
 
-test("Express app serves root, health, 404, 401 on protected routes, and blocks disabled admin provisioning", async () => {
-  const app = createApp();
+test("Express app reports 503 on health and auth routes when database is disconnected", async () => {
+  const app = createApp({ isDbReady: () => false });
   const { server, baseUrl } = await startTestServer(app);
   try {
     const rootRes = await fetch(`${baseUrl}/`);
@@ -107,10 +107,48 @@ test("Express app serves root, health, 404, 401 on protected routes, and blocks 
     assert.equal(rootJson.success, true);
 
     const healthRes = await fetch(`${baseUrl}/api/health`);
-    assert.equal(healthRes.status, 503); // No DB connected in unit test
+    assert.equal(healthRes.status, 503);
     const healthJson = await healthRes.json();
+    assert.equal(healthJson.server, "Running");
     assert.equal(healthJson.service, "ReadyAll API");
     assert.equal(healthJson.database, "Disconnected");
+    assert.equal(healthJson.ready, false);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "a@example.com", password: "StrongPassword1" }),
+    });
+    assert.equal(loginRes.status, 503);
+
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Offline User",
+        email: "a@example.com",
+        mobileNumber: "+91 90000 00000",
+        password: "StrongPassword1",
+        acceptedTerms: true,
+      }),
+    });
+    assert.equal(regRes.status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Express app serves health, 404, 401 on protected routes, and blocks disabled admin provisioning when DB is ready", async () => {
+  const app = createApp({ isDbReady: () => true });
+  const { server, baseUrl } = await startTestServer(app);
+  try {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.server, "Running");
+    assert.equal(healthJson.service, "ReadyAll API");
+    assert.equal(healthJson.database, "Connected");
+    assert.equal(healthJson.ready, true);
 
     const notFoundRes = await fetch(`${baseUrl}/api/nonexistent`);
     assert.equal(notFoundRes.status, 404);

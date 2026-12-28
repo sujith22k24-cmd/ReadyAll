@@ -62,6 +62,15 @@ class _SosScreenState extends State<SosScreen> {
           ),
         ),
       );
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.controller.errorMessage ??
+                'Could not submit SOS request. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -93,7 +102,21 @@ class _SosScreenState extends State<SosScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              if (widget.controller.isDevBypassActive) ...<Widget>[
+                Card(
+                  color: scheme.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'Development mode: Login is skipped. Submitting SOS to the '
+                      'backend still requires signing in with an account.',
+                      style: TextStyle(color: scheme.onSecondaryContainer),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               SectionCard(
                 title: 'Create Assistance Request',
                 child: Column(

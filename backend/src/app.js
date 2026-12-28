@@ -2,11 +2,11 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const { env } = require("./config/env");
-const apiRoutes = require("./routes");
+const { createApiRouter } = require("./routes");
 const { createRateLimiter } = require("./middleware/rateLimiter");
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 
-function createApp() {
+function createApp({ isDbReady } = {}) {
   const app = express();
 
   // Required behind Render's reverse proxy so req.ip reflects the real client IP
@@ -54,7 +54,7 @@ function createApp() {
     });
   });
 
-  app.use("/api", apiRoutes);
+  app.use("/api", createApiRouter(isDbReady ? { isDbReady } : undefined));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
